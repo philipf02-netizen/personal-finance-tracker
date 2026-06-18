@@ -56,8 +56,9 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { EntityType, ActiveView, PaymentAccount, Transaction } from "@/lib/types";
+import type { EntityType, ActiveView, PaymentAccount, Transaction, CategoryRule } from "@/lib/types";
 import { ENTITIES } from "@/lib/types";
+import { DEFAULT_CATEGORY_RULES, matchCategoryRule } from "@/lib/categorization";
 
 // ─── Payment Accounts ────────────────────────────────────────────────────────
 
@@ -91,6 +92,7 @@ interface ImportRow {
   amount: number;
   type: "income" | "expense";
   category: string;
+  subcategory?: string;
   entity?: EntityType;  // stamped in handleFile after parse
   accountId?: string;
   skip: boolean; // auto-flagged payments/transfers
@@ -777,6 +779,13 @@ export function BudgetTracker() {
   const [addingSubcategory, setAddingSubcategory]       = useState(false);
   const [newSubcatInput, setNewSubcatInput]             = useState("");
 
+  // ── Categorization rules ────────────────────────────────────────────────
+  const [rules, setRules] = useState<CategoryRule[]>([]);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [newRule, setNewRule] = useState<{ pattern: string; type: "income" | "expense"; category: string; subcategory: string }>(
+    { pattern: "", type: "expense", category: "", subcategory: "" }
+  );
+
   useEffect(() => {
     const saved = localStorage.getItem("ft-transactions");
     setTransactions(saved ? JSON.parse(saved) : DEFAULT_TRANSACTIONS);
@@ -790,8 +799,15 @@ export function BudgetTracker() {
     if (savedIncSubcats) setCustomIncomeSubcats(JSON.parse(savedIncSubcats));
     const savedAccounts = localStorage.getItem("ft-accounts");
     if (savedAccounts) setAccounts(JSON.parse(savedAccounts));
+    const savedRules = localStorage.getItem("ft-category-rules");
+    setRules(savedRules ? JSON.parse(savedRules) : DEFAULT_CATEGORY_RULES);
     setStorageLoaded(true);
   }, []);
+
+  useEffect(() => {
+    if (!storageLoaded) return;
+    localStorage.setItem("ft-category-rules", JSON.stringify(rules));
+  }, [rules, storageLoaded]);
 
   useEffect(() => {
     if (!storageLoaded) return;
@@ -1003,6 +1019,43 @@ export function BudgetTracker() {
     setNewAcctStartingBalance("");
   }, [newAcctAbbr, newAcctLast4, newAcctType, newAcctStartingBalance, accounts]);
 
+  const addRule = useCallback(() => {
+    const pattern = newRule.pattern.trim();
+    const category = newRule.category.trim();
+    if (!pattern || !category) return;
+    setRules((prev) => [
+      ...prev,
+      {
+        id: crypto.randomUUID(),
+        pattern,
+        type: newRule.type,
+        category,
+        subcategory: newRule.subcategory.trim() || undefined,
+        enabled: true,
+      },
+    ]);
+    setNewRule({ pattern: "", type: "expense", category: "", subcategory: "" });
+  }, [newRule]);
+
+  const deleteRule = useCallback((id: string) => {
+    setRules((prev) => prev.filter((r) => r.id !== id));
+  }, []);
+
+  const toggleRuleEnabled = useCallback((id: string) => {
+    setRules((prev) => prev.map((r) => (r.id === id ? { ...r, enabled: !r.enabled } : r)));
+  }, []);
+
+  const reapplyRulesToUncategorized = useCallback(() => {
+    setTransactions((prev) =>
+      prev.map((t) => {
+        if (t.category !== "Other") return t;
+        const match = matchCategoryRule(t.description, t.type, rules);
+        if (!match) return t;
+        return { ...t, category: match.category, subcategory: match.subcategory ?? t.subcategory };
+      })
+    );
+  }, [rules]);
+
   const updateRowAccount = useCallback((id: string, accountId: string) => {
     setCsvRows((prev) => prev.map((r) => (r.id === id ? { ...r, accountId } : r)));
   }, []);
@@ -1047,7 +1100,15 @@ export function BudgetTracker() {
           const { bank, rows, error } = parseCSV(text);
           if (error) { setCsvError(error); return; }
           setCsvBank(bank);
-          const stamped = rows.map((r) => ({ ...r, entity: activeEntity }));
+          const stamped = rows.map((r) => {
+            const match = matchCategoryRule(r.description, r.type, rules);
+            return {
+              ...r,
+              entity: activeEntity,
+              category: match?.category ?? r.category,
+              subcategory: match?.subcategory ?? r.subcategory,
+            };
+          });
           setCsvRows(stamped);
           setSelectedIds(new Set(stamped.filter((r) => !r.skip).map((r) => r.id)));
           setCsvStep("review");
@@ -1066,7 +1127,15 @@ export function BudgetTracker() {
           const { bank, rows, error } = await parsePDF(buffer);
           if (error) { setCsvError(error); return; }
           setCsvBank(bank);
-          const stamped = rows.map((r) => ({ ...r, entity: activeEntity }));
+          const stamped = rows.map((r) => {
+            const match = matchCategoryRule(r.description, r.type, rules);
+            return {
+              ...r,
+              entity: activeEntity,
+              category: match?.category ?? r.category,
+              subcategory: match?.subcategory ?? r.subcategory,
+            };
+          });
           setCsvRows(stamped);
           setSelectedIds(new Set(stamped.filter((r) => !r.skip).map((r) => r.id)));
           setCsvStep("review");
@@ -1076,7 +1145,7 @@ export function BudgetTracker() {
       };
       reader.readAsArrayBuffer(file);
     }
-  }, [activeEntity]);
+  }, [activeEntity, rules]);
 
   const toggleRow = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -1106,6 +1175,7 @@ export function BudgetTracker() {
         id: crypto.randomUUID(),
         type: r.type,
         category: r.category,
+        subcategory: r.subcategory,
         description: r.description,
         amount: r.amount,
         date: r.date,
@@ -1905,6 +1975,86 @@ export function BudgetTracker() {
               )}
             </div>
 
+            <Dialog open={rulesOpen} onOpenChange={setRulesOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="h-8 border-gray-700 text-gray-300 hover:text-white whitespace-nowrap">
+                  Categorization Rules
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="bg-gray-900 border-gray-800 text-white max-w-lg">
+                <DialogHeader>
+                  <DialogTitle>Categorization Rules</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+                  <p className="text-xs text-gray-500">
+                    Rules match a regex pattern against the transaction description and apply
+                    automatically during CSV/PDF import. Rules are checked in order; the first
+                    enabled match for the transaction's type wins.
+                  </p>
+                  <Button size="sm" variant="outline" className="border-gray-700 text-gray-300 hover:text-white"
+                    onClick={reapplyRulesToUncategorized}>
+                    Re-apply rules to uncategorized transactions
+                  </Button>
+                  <Separator className="bg-gray-800" />
+                  {rules.map((rule) => (
+                    <div key={rule.id} className="flex items-center gap-2 p-2 bg-gray-800 rounded border border-gray-700">
+                      <Checkbox
+                        checked={rule.enabled}
+                        onCheckedChange={() => toggleRuleEnabled(rule.id)}
+                        className="border-gray-600 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
+                      />
+                      <div className="flex-1 text-xs">
+                        <div className="text-gray-200 font-mono break-all">{rule.pattern}</div>
+                        <div className="text-gray-500">
+                          {rule.type} → {rule.category}{rule.subcategory ? ` / ${rule.subcategory}` : ""}
+                        </div>
+                      </div>
+                      <Button size="sm" variant="ghost" onClick={() => deleteRule(rule.id)}
+                        className="h-7 px-2 text-gray-400 hover:text-red-400">
+                        <Trash className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  ))}
+                  <Separator className="bg-gray-800" />
+                  <div className="space-y-2 p-2 bg-gray-800 rounded border border-gray-700">
+                    <Label className="text-gray-400 text-xs">New rule</Label>
+                    <Input
+                      value={newRule.pattern}
+                      onChange={(e) => setNewRule((r) => ({ ...r, pattern: e.target.value }))}
+                      placeholder="Regex pattern, e.g. costco|sams club"
+                      className="bg-gray-900 border-gray-600 text-white h-8 text-xs placeholder:text-gray-600"
+                    />
+                    <div className="grid grid-cols-3 gap-2">
+                      <Select value={newRule.type} onValueChange={(v) => setNewRule((r) => ({ ...r, type: v as "income" | "expense" }))}>
+                        <SelectTrigger className="bg-gray-900 border-gray-600 text-white h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="bg-gray-900 border-gray-700">
+                          <SelectItem value="expense" className="text-white focus:bg-gray-700 text-xs">Expense</SelectItem>
+                          <SelectItem value="income" className="text-white focus:bg-gray-700 text-xs">Income</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Input
+                        value={newRule.category}
+                        onChange={(e) => setNewRule((r) => ({ ...r, category: e.target.value }))}
+                        placeholder="Category"
+                        className="bg-gray-900 border-gray-600 text-white h-8 text-xs placeholder:text-gray-600"
+                      />
+                      <Input
+                        value={newRule.subcategory}
+                        onChange={(e) => setNewRule((r) => ({ ...r, subcategory: e.target.value }))}
+                        placeholder="Subcategory (optional)"
+                        className="bg-gray-900 border-gray-600 text-white h-8 text-xs placeholder:text-gray-600"
+                      />
+                    </div>
+                    <Button size="sm" onClick={addRule} disabled={!newRule.pattern.trim() || !newRule.category.trim()}
+                      className="w-full h-8 text-xs bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40">
+                      Add Rule
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
         </CardHeader>
         <CardContent className="p-0">

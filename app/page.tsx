@@ -4,7 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BudgetTracker } from "@/components/budget-tracker";
 import { DebtPlanner } from "@/components/debt-planner";
 import { Reports } from "@/components/reports";
-import { DollarSign, CreditCard, BarChart3 } from "lucide-react";
+import { Reconciliation } from "@/components/reconciliation";
+import { DollarSign, CreditCard, BarChart3, CheckSquare } from "lucide-react";
 
 export default function Home() {
   return (
@@ -35,10 +36,15 @@ export default function Home() {
               <BarChart3 className="h-4 w-4" />
               Reports
             </TabsTrigger>
+            <TabsTrigger value="reconcile" className="flex items-center gap-2 data-[state=active]:bg-amber-600 data-[state=active]:text-white">
+              <CheckSquare className="h-4 w-4" />
+              Reconcile
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="budget"><BudgetTracker /></TabsContent>
           <TabsContent value="debt"><DebtPlanner /></TabsContent>
           <TabsContent value="reports"><Reports /></TabsContent>
+          <TabsContent value="reconcile"><Reconciliation /></TabsContent>
         </Tabs>
       </main>
     </div>

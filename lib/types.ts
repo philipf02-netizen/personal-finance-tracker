@@ -23,6 +23,15 @@ export interface PaymentAccount {
   reconciledThrough?: string; // YYYY-MM-DD
 }
 
+export interface CategoryRule {
+  id: string;
+  pattern: string; // matched against transaction description, case-insensitive
+  type: "income" | "expense";
+  category: string;
+  subcategory?: string;
+  enabled: boolean;
+}
+
 export interface Debt {
   id: string;
   name: string;
