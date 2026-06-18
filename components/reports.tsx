@@ -31,6 +31,7 @@ export function Reports() {
   const [debts, setDebts] = useState<Debt[]>([]);
 
   const [activeView, setActiveView] = useState<ActiveView>("all");
+  const [balanceView, setBalanceView] = useState<ActiveView>("all");
   const [startDate, setStartDate] = useState(startOfMonth);
   const [endDate, setEndDate] = useState(today);
   const [asOfDate, setAsOfDate] = useState(today);
@@ -88,11 +89,15 @@ export function Reports() {
   const accountBalances = useMemo(() => {
     return accounts.map((acct) => {
       const delta = transactions
-        .filter((t) => t.accountId === acct.id && t.date <= asOfDate)
+        .filter((t) =>
+          t.accountId === acct.id &&
+          t.date <= asOfDate &&
+          (balanceView === "all" || (t.entity ?? "personal") === balanceView)
+        )
         .reduce((s, t) => s + (t.type === "income" ? t.amount : -t.amount), 0);
       return { account: acct, balance: (acct.startingBalance ?? 0) + delta };
     });
-  }, [accounts, transactions, asOfDate]);
+  }, [accounts, transactions, asOfDate, balanceView]);
 
   const assets = useMemo(
     () => accountBalances.filter((b) => b.account.type === "bank"),
@@ -103,9 +108,12 @@ export function Reports() {
     [accountBalances]
   );
 
+  // Debts have no entity attribution, so they're only folded in for the combined ("all") view.
+  const visibleDebts = balanceView === "all" ? debts : [];
+
   const totalAssets = assets.reduce((s, b) => s + b.balance, 0);
   const totalAccountLiabilities = accountLiabilities.reduce((s, b) => s + b.balance, 0);
-  const totalDebts = debts.reduce((s, d) => s + d.balance, 0);
+  const totalDebts = visibleDebts.reduce((s, d) => s + d.balance, 0);
   const totalLiabilities = totalAccountLiabilities + totalDebts;
   const netWorth = totalAssets - totalLiabilities;
 
@@ -182,6 +190,22 @@ export function Reports() {
           <Card className="bg-gray-900 border-gray-800">
             <CardContent className="pt-6 flex flex-wrap gap-4 items-end">
               <div>
+                <Label className="text-gray-400 text-xs">Entity</Label>
+                <Select value={balanceView} onValueChange={(v) => setBalanceView(v as ActiveView)}>
+                  <SelectTrigger className="bg-gray-950 border-gray-700 text-white mt-1 w-44">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="bg-gray-900 border-gray-700">
+                    <SelectItem value="all" className="text-white focus:bg-gray-700">All Entities</SelectItem>
+                    {ENTITIES.map((e) => (
+                      <SelectItem key={e.id} value={e.id} className="text-white focus:bg-gray-700">
+                        {e.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
                 <Label className="text-gray-400 text-xs">As of date</Label>
                 <Input type="date" value={asOfDate} onChange={(e) => setAsOfDate(e.target.value)} className="bg-gray-950 border-gray-700 text-white mt-1" />
               </div>
@@ -230,11 +254,11 @@ export function Reports() {
                     <span className="text-red-400 font-medium">{fmt(balance)}</span>
                   </div>
                 ))}
-                {debts.length > 0 && (
+                {visibleDebts.length > 0 && (
                   <>
                     <Separator className="my-2 bg-gray-700" />
                     <p className="text-xs text-gray-500">Tracked debts (current balances, not historical):</p>
-                    {debts.map((d) => (
+                    {visibleDebts.map((d) => (
                       <div key={d.id} className="flex justify-between text-sm">
                         <span className="text-gray-300">{d.name}</span>
                         <span className="text-red-400 font-medium">{fmt(d.balance)}</span>
@@ -242,7 +266,10 @@ export function Reports() {
                     ))}
                   </>
                 )}
-                {accountLiabilities.length === 0 && debts.length === 0 && (
+                {balanceView !== "all" && debts.length > 0 && (
+                  <p className="text-xs text-gray-500">Tracked debts aren't assigned to an entity, so they're excluded from this filtered view.</p>
+                )}
+                {accountLiabilities.length === 0 && visibleDebts.length === 0 && (
                   <p className="text-gray-500 text-sm">No liabilities.</p>
                 )}
               </CardContent>
