@@ -56,32 +56,10 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-// ─── Entities ─────────────────────────────────────────────────────────────────
-
-type EntityType = "phc" | "pfi" | "personal";
-type ActiveView  = EntityType | "all";
-
-const ENTITIES: Array<{
-  id: EntityType;
-  label: string;
-  short: string;
-  activeBg: string;
-  accentText: string;
-}> = [
-  { id: "phc",      label: "Performance Hearing Center", short: "PHC",          activeBg: "bg-blue-600",    accentText: "text-blue-400" },
-  { id: "pfi",      label: "Philip Fernandes Insurance", short: "PF Insurance", activeBg: "bg-purple-600",  accentText: "text-purple-400" },
-  { id: "personal", label: "Personal Household",         short: "Personal",     activeBg: "bg-emerald-600", accentText: "text-emerald-400" },
-];
+import type { EntityType, ActiveView, PaymentAccount, Transaction } from "@/lib/types";
+import { ENTITIES } from "@/lib/types";
 
 // ─── Payment Accounts ────────────────────────────────────────────────────────
-
-interface PaymentAccount {
-  id: string;
-  abbr: string;   // e.g. "BofA", "Amex", "Chase"
-  last4: string;  // last 4 digits
-  type: "bank" | "credit";
-}
 
 const BANK_OPTIONS: { abbr: string; full: string; type: "bank" | "credit" }[] = [
   { abbr: "BofA",    full: "Bank of America",  type: "bank"   },
@@ -105,18 +83,6 @@ function acctLabel(a: PaymentAccount) {
 }
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
-
-interface Transaction {
-  id: string;
-  type: "income" | "expense";
-  category: string;
-  subcategory?: string;
-  description: string;
-  amount: number;
-  date: string;
-  entity: EntityType;
-  accountId?: string;
-}
 
 interface ImportRow {
   id: string;
@@ -784,6 +750,7 @@ export function BudgetTracker() {
   const [newAcctAbbr,   setNewAcctAbbr]     = useState("");
   const [newAcctLast4,  setNewAcctLast4]    = useState("");
   const [newAcctType,   setNewAcctType]     = useState<"bank" | "credit">("bank");
+  const [newAcctStartingBalance, setNewAcctStartingBalance] = useState("");
 
   // ── Sort & search state ───────────────────────────────────────────────
   const [sortField, setSortField] = useState<"date" | "description" | "amount">("date");
@@ -1020,14 +987,21 @@ export function BudgetTracker() {
     if (!abbr || last4.length !== 4) return;
     const existing = accounts.find((a) => a.abbr === abbr && a.last4 === last4);
     if (!existing) {
-      const newAcct: PaymentAccount = { id: crypto.randomUUID(), abbr, last4, type: newAcctType };
+      const newAcct: PaymentAccount = {
+        id: crypto.randomUUID(),
+        abbr,
+        last4,
+        type: newAcctType,
+        startingBalance: parseFloat(newAcctStartingBalance) || 0,
+      };
       setAccounts((prev) => [...prev, newAcct]);
     }
     setAddingAccount(false);
     setNewAcctAbbr("");
     setNewAcctLast4("");
     setNewAcctType("bank");
-  }, [newAcctAbbr, newAcctLast4, newAcctType, accounts]);
+    setNewAcctStartingBalance("");
+  }, [newAcctAbbr, newAcctLast4, newAcctType, newAcctStartingBalance, accounts]);
 
   const updateRowAccount = useCallback((id: string, accountId: string) => {
     setCsvRows((prev) => prev.map((r) => (r.id === id ? { ...r, accountId } : r)));
@@ -1817,6 +1791,16 @@ export function BudgetTracker() {
                             />
                           </div>
                         </div>
+                        <div>
+                          <Label className="text-gray-400 text-xs">Starting balance</Label>
+                          <Input
+                            type="number"
+                            value={newAcctStartingBalance}
+                            onChange={(e) => setNewAcctStartingBalance(e.target.value)}
+                            placeholder="0.00"
+                            className="bg-gray-900 border-gray-600 text-white mt-1 h-8 text-xs placeholder:text-gray-600"
+                          />
+                        </div>
                         <div className="grid grid-cols-2 gap-1">
                           <button type="button"
                             onClick={() => setNewAcctType("bank")}
@@ -1838,7 +1822,7 @@ export function BudgetTracker() {
                             <Check className="h-3.5 w-3.5 mr-1" /> Save Account
                           </Button>
                           <Button size="sm" variant="ghost"
-                            onClick={() => { setAddingAccount(false); setNewAcctAbbr(""); setNewAcctLast4(""); }}
+                            onClick={() => { setAddingAccount(false); setNewAcctAbbr(""); setNewAcctLast4(""); setNewAcctStartingBalance(""); }}
                             className="h-7 px-2 text-xs text-gray-400 hover:text-white">
                             <X className="h-3.5 w-3.5" />
                           </Button>

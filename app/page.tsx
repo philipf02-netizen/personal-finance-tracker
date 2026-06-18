@@ -3,7 +3,8 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BudgetTracker } from "@/components/budget-tracker";
 import { DebtPlanner } from "@/components/debt-planner";
-import { DollarSign, CreditCard } from "lucide-react";
+import { Reports } from "@/components/reports";
+import { DollarSign, CreditCard, BarChart3 } from "lucide-react";
 
 export default function Home() {
   return (
@@ -30,9 +31,14 @@ export default function Home() {
               <CreditCard className="h-4 w-4" />
               Debt Planner
             </TabsTrigger>
+            <TabsTrigger value="reports" className="flex items-center gap-2 data-[state=active]:bg-purple-600 data-[state=active]:text-white">
+              <BarChart3 className="h-4 w-4" />
+              Reports
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="budget"><BudgetTracker /></TabsContent>
           <TabsContent value="debt"><DebtPlanner /></TabsContent>
+          <TabsContent value="reports"><Reports /></TabsContent>
         </Tabs>
       </main>
     </div>
