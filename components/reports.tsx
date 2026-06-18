@@ -14,7 +14,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { TrendingUp, Scale } from "lucide-react";
-import type { ActiveView, Debt, PaymentAccount, Transaction } from "@/lib/types";
+import type { ActiveView, Debt, PaymentAccount, Transaction, TransactionKind } from "@/lib/types";
 import { ENTITIES } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +57,7 @@ export function Reports() {
   }, [transactions, activeView, startDate, endDate]);
 
   const plGroups = useMemo(() => {
-    function groupBy(type: "income" | "expense") {
+    function groupBy(type: TransactionKind) {
       const map: Record<string, { total: number; subcats: Record<string, number> }> = {};
       plTransactions.filter((t) => t.type === type).forEach((t) => {
         if (!map[t.category]) map[t.category] = { total: 0, subcats: {} };
@@ -75,13 +75,16 @@ export function Reports() {
         }))
         .sort((a, b) => b.total - a.total);
     }
-    return { income: groupBy("income"), expense: groupBy("expense") };
+    return { income: groupBy("income"), cogs: groupBy("cogs"), expense: groupBy("expense") };
   }, [plTransactions]);
 
   const plTotals = useMemo(() => {
     const income = plGroups.income.reduce((s, g) => s + g.total, 0);
+    const cogs = plGroups.cogs.reduce((s, g) => s + g.total, 0);
     const expenses = plGroups.expense.reduce((s, g) => s + g.total, 0);
-    return { income, expenses, net: income - expenses };
+    const grossProfit = income - cogs;
+    const netIncome = grossProfit - expenses;
+    return { income, cogs, grossProfit, expenses, netIncome };
   }, [plGroups]);
 
   // ─── Balance sheet ────────────────────────────────────────────────────────
@@ -161,27 +164,40 @@ export function Reports() {
             </CardContent>
           </Card>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <Card className="bg-gray-900 border-gray-800">
               <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">Income</CardTitle></CardHeader>
               <CardContent><p className="text-2xl font-bold text-emerald-400">{fmt(plTotals.income)}</p></CardContent>
+            </Card>
+            <Card className="bg-gray-900 border-gray-800">
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">COGS</CardTitle></CardHeader>
+              <CardContent><p className="text-2xl font-bold text-amber-400">{fmt(plTotals.cogs)}</p></CardContent>
+            </Card>
+            <Card className="bg-gray-900 border-gray-800">
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">Gross Profit</CardTitle></CardHeader>
+              <CardContent>
+                <p className={cn("text-2xl font-bold", plTotals.grossProfit >= 0 ? "text-emerald-400" : "text-red-400")}>
+                  {fmt(plTotals.grossProfit)}
+                </p>
+              </CardContent>
             </Card>
             <Card className="bg-gray-900 border-gray-800">
               <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">Expenses</CardTitle></CardHeader>
               <CardContent><p className="text-2xl font-bold text-red-400">{fmt(plTotals.expenses)}</p></CardContent>
             </Card>
             <Card className="bg-gray-900 border-gray-800">
-              <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">Net</CardTitle></CardHeader>
+              <CardHeader className="pb-2"><CardTitle className="text-sm text-gray-400">Net Income</CardTitle></CardHeader>
               <CardContent>
-                <p className={cn("text-2xl font-bold", plTotals.net >= 0 ? "text-emerald-400" : "text-red-400")}>
-                  {fmt(plTotals.net)}
+                <p className={cn("text-2xl font-bold", plTotals.netIncome >= 0 ? "text-emerald-400" : "text-red-400")}>
+                  {fmt(plTotals.netIncome)}
                 </p>
               </CardContent>
             </Card>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <PLBreakdown title="Income" groups={plGroups.income} accent="text-emerald-400" />
+            <PLBreakdown title="COGS" groups={plGroups.cogs} accent="text-amber-400" />
             <PLBreakdown title="Expenses" groups={plGroups.expense} accent="text-red-400" />
           </div>
         </TabsContent>

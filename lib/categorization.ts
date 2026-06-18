@@ -1,4 +1,4 @@
-import type { CategoryRule } from "@/lib/types";
+import type { CategoryRule, TransactionKind } from "@/lib/types";
 
 export const DEFAULT_CATEGORY_RULES: CategoryRule[] = [
   { id: "default-1",  type: "expense", category: "Food & Dining",  pattern: "restaurant|cafe|coffee|pizza|mcdonald|starbucks|chipotle|doordash|uber eats|grubhub|panera|subway|chick.fil|taco bell|burger king|wendy|olive garden|applebee|denny|ihop|waffle house|five guys|in.n.out|shake shack|panda express|noodles", enabled: true },
@@ -18,7 +18,7 @@ export const DEFAULT_CATEGORY_RULES: CategoryRule[] = [
 
 export function matchCategoryRule(
   description: string,
-  type: "income" | "expense",
+  type: TransactionKind,
   rules: CategoryRule[]
 ): { category: string; subcategory?: string } | null {
   for (const rule of rules) {

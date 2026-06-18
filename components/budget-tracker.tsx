@@ -56,9 +56,10 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { EntityType, ActiveView, PaymentAccount, Transaction, CategoryRule } from "@/lib/types";
+import type { EntityType, ActiveView, PaymentAccount, Transaction, CategoryRule, TransactionKind } from "@/lib/types";
 import { ENTITIES } from "@/lib/types";
 import { DEFAULT_CATEGORY_RULES, matchCategoryRule } from "@/lib/categorization";
+import { DEFAULT_CATEGORIES } from "@/lib/default-categories";
 
 // ─── Payment Accounts ────────────────────────────────────────────────────────
 
@@ -90,7 +91,7 @@ interface ImportRow {
   date: string;
   description: string;
   amount: number;
-  type: "income" | "expense";
+  type: TransactionKind;
   category: string;
   subcategory?: string;
   entity?: EntityType;  // stamped in handleFile after parse
@@ -100,51 +101,7 @@ interface ImportRow {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-const EXPENSE_CATEGORIES = [
-  "Housing",
-  "Food & Dining",
-  "Transportation",
-  "Entertainment",
-  "Healthcare",
-  "Education",
-  "Shopping",
-  "Utilities",
-  "Insurance",
-  "Other",
-];
-
-const INCOME_CATEGORIES = [
-  "Salary",
-  "Freelance",
-  "Investment",
-  "Business",
-  "Bonus",
-  "Other",
-];
-
 type SubcategoryMap = Record<string, string[]>;
-
-const EXPENSE_SUBCATEGORIES: SubcategoryMap = {
-  "Housing":        ["Rent/Mortgage", "HOA Fees", "Repairs & Maintenance", "Furniture", "Supplies"],
-  "Food & Dining":  ["Groceries", "Restaurants", "Fast Food", "Coffee Shops", "Food Delivery"],
-  "Transportation": ["Gas", "Car Payment", "Car Insurance", "Parking", "Rideshare", "Public Transit", "Maintenance"],
-  "Entertainment":  ["Streaming Services", "Movies & Theater", "Concerts & Events", "Hobbies", "Sports"],
-  "Healthcare":     ["Doctor Visits", "Dentist", "Pharmacy", "Health Insurance", "Gym & Fitness"],
-  "Education":      ["Tuition", "Books & Supplies", "Online Courses", "Tutoring"],
-  "Shopping":       ["Clothing", "Electronics", "Home Goods", "Personal Care", "Gifts"],
-  "Utilities":      ["Electric", "Gas/Heating", "Water", "Internet", "Phone/Mobile", "Cable/Streaming"],
-  "Insurance":      ["Health Insurance", "Auto Insurance", "Home Insurance", "Life Insurance"],
-  "Other":          [],
-};
-
-const INCOME_SUBCATEGORIES: SubcategoryMap = {
-  "Salary":     ["Regular Pay", "Overtime", "Commission", "Tips"],
-  "Freelance":  ["Design", "Writing", "Development", "Consulting", "Other Projects"],
-  "Investment": ["Dividends", "Capital Gains", "Interest", "Rental Income"],
-  "Business":   ["Sales Revenue", "Service Revenue", "Reimbursement"],
-  "Bonus":      ["Performance Bonus", "Holiday Bonus", "Referral"],
-  "Other":      [],
-};
 
 const CAT_COLORS = [
   "#10b981",
@@ -720,7 +677,7 @@ export function BudgetTracker() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
-    type: "expense" as "income" | "expense",
+    type: "expense" as TransactionKind,
     category: "",
     subcategory: "",
     description: "",
@@ -763,7 +720,7 @@ export function BudgetTracker() {
   const [selectedTxIds, setSelectedTxIds] = useState<Set<string>>(new Set());
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchForm, setBatchForm] = useState<{
-    type: "income" | "expense" | "";
+    type: TransactionKind | "";
     category: string;
     subcategory: string;
     entity: EntityType | "";
@@ -772,17 +729,19 @@ export function BudgetTracker() {
   // ── Custom categories ───────────────────────────────────────────────────
   const [customExpenseCats, setCustomExpenseCats] = useState<string[]>([]);
   const [customIncomeCats, setCustomIncomeCats]  = useState<string[]>([]);
+  const [customCogsCats, setCustomCogsCats]      = useState<string[]>([]);
   const [addingCategory, setAddingCategory]      = useState(false);
   const [newCatInput, setNewCatInput]            = useState("");
   const [customExpenseSubcats, setCustomExpenseSubcats] = useState<SubcategoryMap>({});
   const [customIncomeSubcats, setCustomIncomeSubcats]   = useState<SubcategoryMap>({});
+  const [customCogsSubcats, setCustomCogsSubcats]       = useState<SubcategoryMap>({});
   const [addingSubcategory, setAddingSubcategory]       = useState(false);
   const [newSubcatInput, setNewSubcatInput]             = useState("");
 
   // ── Categorization rules ────────────────────────────────────────────────
   const [rules, setRules] = useState<CategoryRule[]>([]);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [newRule, setNewRule] = useState<{ pattern: string; type: "income" | "expense"; category: string; subcategory: string }>(
+  const [newRule, setNewRule] = useState<{ pattern: string; type: TransactionKind; category: string; subcategory: string }>(
     { pattern: "", type: "expense", category: "", subcategory: "" }
   );
 
@@ -791,12 +750,16 @@ export function BudgetTracker() {
     setTransactions(saved ? JSON.parse(saved) : DEFAULT_TRANSACTIONS);
     const savedExpCats = localStorage.getItem("ft-custom-expense-cats");
     const savedIncCats = localStorage.getItem("ft-custom-income-cats");
+    const savedCogsCats = localStorage.getItem("ft-custom-cogs-cats");
     if (savedExpCats) setCustomExpenseCats(JSON.parse(savedExpCats));
     if (savedIncCats) setCustomIncomeCats(JSON.parse(savedIncCats));
+    if (savedCogsCats) setCustomCogsCats(JSON.parse(savedCogsCats));
     const savedExpSubcats = localStorage.getItem("ft-custom-expense-subcats");
     const savedIncSubcats = localStorage.getItem("ft-custom-income-subcats");
+    const savedCogsSubcats = localStorage.getItem("ft-custom-cogs-subcats");
     if (savedExpSubcats) setCustomExpenseSubcats(JSON.parse(savedExpSubcats));
     if (savedIncSubcats) setCustomIncomeSubcats(JSON.parse(savedIncSubcats));
+    if (savedCogsSubcats) setCustomCogsSubcats(JSON.parse(savedCogsSubcats));
     const savedAccounts = localStorage.getItem("ft-accounts");
     if (savedAccounts) setAccounts(JSON.parse(savedAccounts));
     const savedRules = localStorage.getItem("ft-category-rules");
@@ -836,6 +799,16 @@ export function BudgetTracker() {
 
   useEffect(() => {
     if (!storageLoaded) return;
+    localStorage.setItem("ft-custom-cogs-cats", JSON.stringify(customCogsCats));
+  }, [customCogsCats, storageLoaded]);
+
+  useEffect(() => {
+    if (!storageLoaded) return;
+    localStorage.setItem("ft-custom-cogs-subcats", JSON.stringify(customCogsSubcats));
+  }, [customCogsSubcats, storageLoaded]);
+
+  useEffect(() => {
+    if (!storageLoaded) return;
     localStorage.setItem("ft-accounts", JSON.stringify(accounts));
   }, [accounts, storageLoaded]);
 
@@ -866,15 +839,20 @@ export function BudgetTracker() {
 
   const summary = useMemo(() => {
     const income = filteredTransactions.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
-    const expenses = filteredTransactions.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    const cogs = filteredTransactions.filter((t) => t.type === "cogs").reduce((s, t) => s + t.amount, 0);
+    const expensesOnly = filteredTransactions.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+    // Dashboard treats COGS as an outflow alongside expenses for the top summary
+    // cards (simple income/expenses/savings view); reports.tsx breaks COGS out
+    // separately for proper gross-profit P&L reporting.
+    const expenses = expensesOnly + cogs;
     const savings = income - expenses;
     const savingsRate = income > 0 ? (savings / income) * 100 : 0;
-    return { income, expenses, savings, savingsRate };
+    return { income, cogs, expenses, savings, savingsRate };
   }, [filteredTransactions]);
 
   const expensesByCategory = useMemo(() => {
     const map: Record<string, number> = {};
-    filteredTransactions.filter((t) => t.type === "expense").forEach((t) => {
+    filteredTransactions.filter((t) => t.type === "expense" || t.type === "cogs").forEach((t) => {
       map[t.category] = (map[t.category] || 0) + t.amount;
     });
     return Object.entries(map)
@@ -1160,6 +1138,10 @@ export function BudgetTracker() {
     setCsvRows((prev) => prev.map((r) => (r.id === id ? { ...r, category } : r)));
   }, []);
 
+  const updateRowType = useCallback((id: string, type: TransactionKind) => {
+    setCsvRows((prev) => prev.map((r) => (r.id === id ? { ...r, type, category: "", subcategory: undefined } : r)));
+  }, []);
+
   const updateRowEntity = useCallback((id: string, entity: EntityType) => {
     setCsvRows((prev) => prev.map((r) => (r.id === id ? { ...r, entity } : r)));
   }, []);
@@ -1187,15 +1169,29 @@ export function BudgetTracker() {
     resetCsvDialog();
   }, [csvRows, selectedIds, resetCsvDialog, activeEntity]);
 
-  const categories = form.type === "income"
-    ? [...INCOME_CATEGORIES, ...customIncomeCats]
-    : [...EXPENSE_CATEGORIES, ...customExpenseCats];
+  // Built-in categories are looked up by [entity][kind] from DEFAULT_CATEGORIES.
+  // Custom categories (user-added) were never entity-scoped historically, so
+  // that behavior is preserved: they're merged in regardless of entity, keyed
+  // only by kind (income/expense/cogs).
+  function builtInCategoryNames(entity: EntityType, kind: TransactionKind): string[] {
+    return DEFAULT_CATEGORIES[entity][kind].map((c) => c.category);
+  }
+
+  function customCatsFor(kind: TransactionKind): string[] {
+    if (kind === "income") return customIncomeCats;
+    if (kind === "cogs") return customCogsCats;
+    return customExpenseCats;
+  }
+
+  const categories = [...builtInCategoryNames(form.entity, form.type), ...customCatsFor(form.type)];
 
   const addCustomCategory = useCallback(() => {
     const name = newCatInput.trim();
     if (!name) return;
     if (form.type === "expense") {
       setCustomExpenseCats((prev) => prev.includes(name) ? prev : [...prev, name]);
+    } else if (form.type === "cogs") {
+      setCustomCogsCats((prev) => prev.includes(name) ? prev : [...prev, name]);
     } else {
       setCustomIncomeCats((prev) => prev.includes(name) ? prev : [...prev, name]);
     }
@@ -1205,16 +1201,18 @@ export function BudgetTracker() {
   }, [newCatInput, form.type]);
 
   // ── Sub-category helpers ──────────────────────────────────────────────────
-  const getSubcategories = useCallback((type: "income" | "expense", category: string): string[] => {
-    const builtIn = (type === "expense" ? EXPENSE_SUBCATEGORIES : INCOME_SUBCATEGORIES)[category] ?? [];
-    const custom  = (type === "expense" ? customExpenseSubcats  : customIncomeSubcats)[category]  ?? [];
+  const getSubcategories = useCallback((type: TransactionKind, category: string, entity: EntityType = form.entity): string[] => {
+    const builtInDef = DEFAULT_CATEGORIES[entity][type].find((c) => c.category === category);
+    const builtIn = builtInDef?.subcategories ?? [];
+    const customMap = type === "expense" ? customExpenseSubcats : type === "cogs" ? customCogsSubcats : customIncomeSubcats;
+    const custom = customMap[category] ?? [];
     return [...builtIn, ...custom];
-  }, [customExpenseSubcats, customIncomeSubcats]);
+  }, [customExpenseSubcats, customIncomeSubcats, customCogsSubcats, form.entity]);
 
   const addCustomSubcategory = useCallback(() => {
     const name = newSubcatInput.trim();
     if (!name || !form.category) return;
-    const setter = form.type === "expense" ? setCustomExpenseSubcats : setCustomIncomeSubcats;
+    const setter = form.type === "expense" ? setCustomExpenseSubcats : form.type === "cogs" ? setCustomCogsSubcats : setCustomIncomeSubcats;
     setter((prev) => ({
       ...prev,
       [form.category]: prev[form.category]?.includes(name)
@@ -1606,7 +1604,7 @@ export function BudgetTracker() {
                   <DialogTitle className="text-white">{editingId ? "Edit Transaction" : "Add Transaction"}</DialogTitle>
                 </DialogHeader>
                 <div className="space-y-4 pt-2">
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
                     <Button
                       variant="outline"
                       className={cn(
@@ -1618,6 +1616,18 @@ export function BudgetTracker() {
                       onClick={() => setForm((f) => ({ ...f, type: "income", category: "", subcategory: "" }))}
                     >
                       <ArrowUp className="h-4 w-4 mr-1" /> Income
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className={cn(
+                        "border-gray-700",
+                        form.type === "cogs"
+                          ? "bg-amber-600 border-amber-600 text-white hover:bg-amber-700"
+                          : "text-gray-400 hover:text-white hover:bg-gray-800"
+                      )}
+                      onClick={() => setForm((f) => ({ ...f, type: "cogs", category: "", subcategory: "" }))}
+                    >
+                      Cogs
                     </Button>
                     <Button
                       variant="outline"
@@ -1941,11 +1951,13 @@ export function BudgetTracker() {
                       "w-full",
                       form.type === "income"
                         ? "bg-emerald-600 hover:bg-emerald-700"
+                        : form.type === "cogs"
+                        ? "bg-amber-600 hover:bg-amber-700"
                         : "bg-red-600 hover:bg-red-700"
                     )}
                     disabled={!form.category || !form.description || !form.amount}
                   >
-{editingId ? "Save Changes" : `Add ${form.type === "income" ? "Income" : "Expense"}`}
+{editingId ? "Save Changes" : `Add ${form.type === "income" ? "Income" : form.type === "cogs" ? "Cogs" : "Expense"}`}
                   </Button>
                 </div>
               </DialogContent>
@@ -2025,12 +2037,13 @@ export function BudgetTracker() {
                       className="bg-gray-900 border-gray-600 text-white h-8 text-xs placeholder:text-gray-600"
                     />
                     <div className="grid grid-cols-3 gap-2">
-                      <Select value={newRule.type} onValueChange={(v) => setNewRule((r) => ({ ...r, type: v as "income" | "expense" }))}>
+                      <Select value={newRule.type} onValueChange={(v) => setNewRule((r) => ({ ...r, type: v as TransactionKind }))}>
                         <SelectTrigger className="bg-gray-900 border-gray-600 text-white h-8 text-xs">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent className="bg-gray-900 border-gray-700">
                           <SelectItem value="expense" className="text-white focus:bg-gray-700 text-xs">Expense</SelectItem>
+                          <SelectItem value="cogs" className="text-white focus:bg-gray-700 text-xs">Cogs</SelectItem>
                           <SelectItem value="income" className="text-white focus:bg-gray-700 text-xs">Income</SelectItem>
                         </SelectContent>
                       </Select>
@@ -2108,7 +2121,7 @@ export function BudgetTracker() {
                   <Select
                     value={batchForm.type || "__none__"}
                     onValueChange={(v) =>
-                      setBatchForm((f) => ({ ...f, type: v === "__none__" ? "" : v as "income" | "expense", category: "", subcategory: "" }))
+                      setBatchForm((f) => ({ ...f, type: v === "__none__" ? "" : v as TransactionKind, category: "", subcategory: "" }))
                     }
                   >
                     <SelectTrigger className="bg-gray-800 border-gray-700 text-white mt-1 h-8 text-xs">
@@ -2117,6 +2130,7 @@ export function BudgetTracker() {
                     <SelectContent className="bg-gray-800 border-gray-700">
                       <SelectItem value="__none__" className="text-gray-400 focus:bg-gray-700 text-xs">— Keep current —</SelectItem>
                       <SelectItem value="income"  className="text-emerald-400 focus:bg-gray-700 text-xs">Income</SelectItem>
+                      <SelectItem value="cogs"    className="text-amber-400   focus:bg-gray-700 text-xs">Cogs</SelectItem>
                       <SelectItem value="expense" className="text-red-400   focus:bg-gray-700 text-xs">Expense</SelectItem>
                     </SelectContent>
                   </Select>
@@ -2155,18 +2169,28 @@ export function BudgetTracker() {
                     </SelectTrigger>
                     <SelectContent className="bg-gray-800 border-gray-700">
                       <SelectItem value="__none__" className="text-gray-400 focus:bg-gray-700 text-xs">— Keep current —</SelectItem>
-                      {batchForm.type !== "income" && (
+                      {/* Batch edit has no single entity context, so built-in options are the
+                          union across all entities for the selected kind (custom cats merged in too). */}
+                      {batchForm.type !== "income" && batchForm.type !== "cogs" && (
                         <>
                           <SelectItem value="__hdr_exp__" disabled className="text-gray-500 text-xs font-semibold">── Expenses ──</SelectItem>
-                          {[...EXPENSE_CATEGORIES, ...customExpenseCats].map((c) => (
+                          {Array.from(new Set([...ENTITIES.flatMap((e) => builtInCategoryNames(e.id, "expense")), ...customExpenseCats])).map((c) => (
                             <SelectItem key={c} value={c} className="text-white focus:bg-gray-700 text-xs">{c}</SelectItem>
                           ))}
                         </>
                       )}
-                      {batchForm.type !== "expense" && (
+                      {batchForm.type !== "income" && batchForm.type !== "expense" && (
+                        <>
+                          <SelectItem value="__hdr_cogs__" disabled className="text-gray-500 text-xs font-semibold">── Cogs ──</SelectItem>
+                          {Array.from(new Set([...ENTITIES.flatMap((e) => builtInCategoryNames(e.id, "cogs")), ...customCogsCats])).map((c) => (
+                            <SelectItem key={c} value={c} className="text-white focus:bg-gray-700 text-xs">{c}</SelectItem>
+                          ))}
+                        </>
+                      )}
+                      {batchForm.type !== "expense" && batchForm.type !== "cogs" && (
                         <>
                           <SelectItem value="__hdr_inc__" disabled className="text-gray-500 text-xs font-semibold">── Income ──</SelectItem>
-                          {[...INCOME_CATEGORIES, ...customIncomeCats].map((c) => (
+                          {Array.from(new Set([...ENTITIES.flatMap((e) => builtInCategoryNames(e.id, "income")), ...customIncomeCats])).map((c) => (
                             <SelectItem key={c} value={c} className="text-white focus:bg-gray-700 text-xs">{c}</SelectItem>
                           ))}
                         </>
@@ -2190,10 +2214,14 @@ export function BudgetTracker() {
                     <SelectContent className="bg-gray-800 border-gray-700">
                       <SelectItem value="__none__" className="text-gray-400 focus:bg-gray-700 text-xs">— Keep current —</SelectItem>
                       {batchForm.category && (() => {
-                        const subs = [
-                          ...((batchForm.type === "income" ? INCOME_SUBCATEGORIES : EXPENSE_SUBCATEGORIES)[batchForm.category] ?? []),
-                          ...((batchForm.type === "income" ? customIncomeSubcats : customExpenseSubcats)[batchForm.category] ?? []),
-                        ];
+                        // No single entity context here either — union built-in subcats
+                        // across all entities for the chosen kind, plus custom subcats.
+                        const kind: TransactionKind = batchForm.type || "expense";
+                        const builtIn = ENTITIES.flatMap((e) =>
+                          DEFAULT_CATEGORIES[e.id][kind].find((c) => c.category === batchForm.category)?.subcategories ?? []
+                        );
+                        const customMap = kind === "income" ? customIncomeSubcats : kind === "cogs" ? customCogsSubcats : customExpenseSubcats;
+                        const subs = Array.from(new Set([...builtIn, ...(customMap[batchForm.category] ?? [])]));
                         return subs.map((s) => (
                           <SelectItem key={s} value={s} className="text-white focus:bg-gray-700 text-xs">{s}</SelectItem>
                         ));
@@ -2288,7 +2316,7 @@ export function BudgetTracker() {
                       <div className="min-w-0 pr-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <div className={cn("w-1 h-3.5 rounded-full flex-shrink-0",
-                            t.type === "income" ? "bg-emerald-500" : "bg-red-500")} />
+                            t.type === "income" ? "bg-emerald-500" : t.type === "cogs" ? "bg-amber-500" : "bg-red-500")} />
                           <span className="text-sm font-medium text-white truncate">{t.description}</span>
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5 flex-wrap pl-2.5">
@@ -2312,7 +2340,7 @@ export function BudgetTracker() {
                       </div>
                       {/* Amount */}
                       <div className={cn("tabular-nums font-semibold text-sm text-right pr-2",
-                        t.type === "income" ? "text-emerald-400" : "text-red-400")}>
+                        t.type === "income" ? "text-emerald-400" : t.type === "cogs" ? "text-amber-400" : "text-red-400")}>
                         {t.type === "income" ? "+" : "−"}${t.amount.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                       </div>
                       {/* Actions */}
@@ -2490,7 +2518,7 @@ export function BudgetTracker() {
                             <span
                               className={cn(
                                 "font-semibold text-sm flex-shrink-0",
-                                row.type === "income" ? "text-emerald-400" : "text-red-400"
+                                row.type === "income" ? "text-emerald-400" : row.type === "cogs" ? "text-amber-400" : "text-red-400"
                               )}
                             >
                               {row.type === "income" ? "+" : "−"}$
@@ -2501,6 +2529,21 @@ export function BudgetTracker() {
                             <span className="text-gray-500 text-xs flex-shrink-0">{row.date}</span>
                             <div onClick={(e) => e.stopPropagation()}>
                               <Select
+                                value={row.type}
+                                onValueChange={(v) => updateRowType(row.id, v as TransactionKind)}
+                              >
+                                <SelectTrigger className="h-6 text-xs bg-gray-800 border-gray-700 text-gray-300 w-24 px-2">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="bg-gray-800 border-gray-700">
+                                  <SelectItem value="income" className="text-emerald-400 text-xs focus:bg-gray-700">Income</SelectItem>
+                                  <SelectItem value="cogs" className="text-amber-400 text-xs focus:bg-gray-700">Cogs</SelectItem>
+                                  <SelectItem value="expense" className="text-red-400 text-xs focus:bg-gray-700">Expense</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div onClick={(e) => e.stopPropagation()}>
+                              <Select
                                 value={row.category}
                                 onValueChange={(v) => updateRowCategory(row.id, v)}
                               >
@@ -2508,7 +2551,10 @@ export function BudgetTracker() {
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent className="bg-gray-800 border-gray-700">
-                                  {(row.type === "income" ? [...INCOME_CATEGORIES, ...customIncomeCats] : [...EXPENSE_CATEGORIES, ...customExpenseCats]).map((c) => (
+                                  {Array.from(new Set([
+                                    ...builtInCategoryNames(row.entity ?? activeEntity, row.type),
+                                    ...customCatsFor(row.type),
+                                  ])).map((c) => (
                                     <SelectItem key={c} value={c} className="text-white text-xs focus:bg-gray-700">
                                       {c}
                                     </SelectItem>

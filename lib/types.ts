@@ -1,9 +1,10 @@
 export type EntityType = "phc" | "pfi" | "personal";
 export type ActiveView = EntityType | "all";
+export type TransactionKind = "income" | "expense" | "cogs";
 
 export interface Transaction {
   id: string;
-  type: "income" | "expense";
+  type: TransactionKind;
   category: string;
   subcategory?: string;
   description: string;
@@ -26,7 +27,7 @@ export interface PaymentAccount {
 export interface CategoryRule {
   id: string;
   pattern: string; // matched against transaction description, case-insensitive
-  type: "income" | "expense";
+  type: TransactionKind;
   category: string;
   subcategory?: string;
   enabled: boolean;
