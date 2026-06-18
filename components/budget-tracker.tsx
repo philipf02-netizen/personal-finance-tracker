@@ -1643,15 +1643,14 @@ export function BudgetTracker() {
                     </Button>
                   </div>
 
-                  {editingId && (
-                    <div>
+                  <div>
                       <Label className="text-gray-300 text-sm">Entity</Label>
                       <div className="grid grid-cols-3 gap-2 mt-1">
                         {ENTITIES.map((e) => (
                           <button
                             key={e.id}
                             type="button"
-                            onClick={() => setForm((f) => ({ ...f, entity: e.id }))}
+                            onClick={() => setForm((f) => ({ ...f, entity: e.id, category: "", subcategory: "" }))}
                             className={cn(
                               "rounded-md px-2 py-1.5 text-xs font-medium border transition-colors",
                               form.entity === e.id
@@ -1664,7 +1663,6 @@ export function BudgetTracker() {
                         ))}
                       </div>
                     </div>
-                  )}
 
                   <div>
                     <Label className="text-gray-300 text-sm">Category</Label>
